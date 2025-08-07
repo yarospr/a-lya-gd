@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Geometry Dash PWA (демо)</title>
+  <style>
+    :root {
+      --bg: #0f1220;
+      --fg: #f3f4f6;
+      --muted: #aab0c0;
+      --accent: #5eead4;
+      --danger: #ef4444;
+      --panel: #1b2138;
+      --panel2: #232a45;
+      --grid: rgba(255,255,255,0.08);
+      --tile-size: 40px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font-family: ui-rounded, system-ui, Segoe UI, Roboto, Arial, sans-serif; }
+    a { color: var(--accent); }
+    button {
+      background: var(--panel2);
+      color: var(--fg);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 10px 14px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: transform .02s ease, background .2s ease;
+    }
+    button:hover { background: #2b355d; }
+    button:active { transform: translateY(1px); }
+
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 20px; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin: 8px 0 16px; padding: 12px 16px; background: var(--panel); border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .title { font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+    .subtitle { color: var(--muted); font-size: 14px; }
+
+    .main-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 18px; }
+    .muted { color: var(--muted); }
+
+    .toolbar {
+      display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--panel);
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.06); margin-bottom: 8px;
+      position: sticky; top: 8px; z-index: 3;
+    }
+    .spacer { flex: 1; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .list { display: grid; gap: 8px; }
+    .level-item {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--panel2); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 10px 12px;
+    }
+    .level-item .name { font-weight: 600; }
+    .level-actions { display: flex; gap: 8px; }
+
+    /* Editor / Play canvases */
+    .canvas-wrap {
+      position: relative; height: calc(100vh - 220px); min-height: 320px;
+      background: #0b0f1b; border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px; overflow-x: auto; overflow-y: hidden;
+    }
+    canvas { background: #0b0f1b; display: block; }
+    .legend { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+    .pill { padding: 6px 10px; background: #2b355d; border-radius: 999px; border: 1px solid rgba(255,255,255,0.08); }
+    .danger { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.3); color: #fecaca; }
+    .ok { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.3); color: #a7f3d0; }
+
+    .radio-group { display: inline-flex; gap: 6px; background: var(--panel2); padding: 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.06); }
+    .radio-group button { background: transparent; border: none; padding: 8px 12px; border-radius: 8px; }
+    .radio-group button.active { background: #31407e; }
+
+    .hint { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <div class="title">Geometry Dash — демо редактора и игры</div>
+        <div class="subtitle">PWA, локальные уровни, базовая физика куба, шипы и боковые столкновения.</div>
+      </div>
+      <div>
+        <button id="installBtn" class="pill">Установить PWA</button>
+      </div>
+    </div>
+
+    <!-- Главная -->
+    <section id="mainView" class="view active">
+      <div class="main-actions">
+        <div class="card">
+          <h2>Играть</h2>
+          <p class="muted">Откройте список своих уровней. Если уровней нет, увидите сообщение об этом.</p>
+          <button id="btnOpenLevels">Уровни</button>
+        </div>
+        <div class="card">
+          <h2>Редактор уровней</h2>
+          <p class="muted">Создавайте уровни в 2D-сетке: квадраты и шипы. Сохраняйте и играйте.</p>
+          <button id="btnOpenEditor">Создание уровней</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Список уровней -->
+    <section id="levelsView" class="view">
+      <div class="toolbar">
+        <button id="btnBackFromLevels">← Назад</button>
+        <div class="spacer"></div>
+        <button id="btnDeleteAll" class="danger">Очистить все уровни</button>
+      </div>
+      <div class="card">
+        <h2>Ваши уровни</h2>
+        <div id="levelsList" class="list"></div>
+        <p id="levelsEmpty" class="muted" style="display:none;">У вас пока нет уровней.</p>
+      </div>
+    </section>
+
+    <!-- Редактор -->
+    <section id="editorView" class="view">
+      <div class="toolbar">
+        <button id="btnBackFromEditor">← Назад</button>
+        <div class="radio-group" id="toolGroup">
+          <button data-tool="block" class="active">Квадрат</button>
+          <button data-tool="spike">Шип</button>
+          <button data-tool="erase">Ластик</button>
+        </div>
+        <button id="btnExtend">Расширить вправо +</button>
+        <div class="spacer"></div>
+        <button id="btnSave" class="ok">Сохранить</button>
+      </div>
+      <div class="canvas-wrap" id="editorCanvasWrap">
+        <canvas id="editorCanvas"></canvas>
+      </div>
+      <p class="legend">Подсказка: кликайте/тяните мышью для размещения. Низ уровня заполнен блоками по умолчанию как пол.</p>
+    </section>
+
+    <!-- Игра -->
+    <section id="playView" class="view">
+      <div class="toolbar">
+        <button id="btnBackFromPlay">← Назад</button>
+        <div class="spacer"></div>
+        <span class="hint">Управление: клик/тап или пробел/↑/W — прыжок</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="playCanvas" width="900" height="480"></canvas>
+      </div>
+      <p class="legend">Столкновение со шипом или боком квадрата — смерть и рестарт с начала.</p>
+    </section>
+  </div>
+
+  <script>
+    // -------------------------
+    // Хранилище уровней (localStorage)
+    // -------------------------
+    const STORAGE_KEY = 'gd_levels_v1';
+
+    function loadLevels() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    }
+    function saveLevels(levels) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(levels));
+    }
+    function addLevel(level) {
+      const levels = loadLevels();
+      levels.push(level);
+      saveLevels(levels);
+    }
+    function deleteLevel(id) {
+      const levels = loadLevels().filter(l => l.id !== id);
+      saveLevels(levels);
+    }
+    function clearLevels() { localStorage.removeItem(STORAGE_KEY); }
+
+    // -------------------------
+    // Навигация по экранам
+    // -------------------------
+    const views = {
+      main: document.getElementById('mainView'),
+      levels: document.getElementById('levelsView'),
+      editor: document.getElementById('editorView'),
+      play: document.getElementById('playView'),
+    };
+    function showView(key) {
+      Object.values(views).forEach(v => v.classList.remove('active'));
+      views[key].classList.add('active');
+      if (key === 'levels') renderLevels();
+      if (key === 'editor') editor.draw();
+      if (key === 'play') startGameLoop();
+      if (key !== 'play') stopGameLoop();
+    }
+
+    document.getElementById('btnOpenLevels').onclick = () => showView('levels');
+    document.getElementById('btnOpenEditor').onclick = () => {
+      editor.newGrid();
+      showView('editor');
+    };
+    document.getElementById('btnBackFromLevels').onclick = () => showView('main');
+    document.getElementById('btnBackFromEditor').onclick = () => showView('main');
+    document.getElementById('btnBackFromPlay').onclick = () => showView('main');
+
+    // -------------------------
+    // Список уровней
+    // -------------------------
+    const levelsListEl = document.getElementById('levelsList');
+    const levelsEmptyEl = document.getElementById('levelsEmpty');
+    document.getElementById('btnDeleteAll').onclick = () => {
+      if (confirm('Удалить все уровни?')) {
+        clearLevels();
+        renderLevels();
+      }
+    };
+
+    function renderLevels() {
+      const levels = loadLevels();
+      levelsListEl.innerHTML = '';
+      levelsEmptyEl.style.display = levels.length ? 'none' : 'block';
+      levels.forEach(level => {
+        const row = document.createElement('div');
+        row.className = 'level-item';
+        const left = document.createElement('div');
+        left.innerHTML = `<span class="name">${escapeHtml(level.name)}</span> <span class="muted">(${level.cols}×${level.rows})</span>`;
+        const actions = document.createElement('div');
+        actions.className = 'level-actions';
+        const playBtn = document.createElement('button');
+        playBtn.textContent = 'Играть';
+        playBtn.onclick = () => loadLevelAndPlay(level.id);
+        const delBtn = document.createElement('button');
+        delBtn.className = 'danger';
+        delBtn.textContent = 'Удалить';
+        delBtn.onclick = () => { if (confirm('Удалить уровень?')) { deleteLevel(level.id); renderLevels(); } };
+        actions.append(playBtn, delBtn);
+        row.append(left, actions);
+        levelsListEl.appendChild(row);
+      });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
+    }
+
+    // -------------------------
+    // Редактор
+    // -------------------------
+    const editor = (() => {
+      const TILE = 40; // px
+      const DEFAULT_ROWS = 12;
+      const DEFAULT_COLS = 80;
+
+      const wrap = document.getElementById('editorCanvasWrap');
+      const canvas = document.getElementById('editorCanvas');
+      const ctx = canvas.getContext('2d');
+
+      let tool = 'block'; // 'block' | 'spike' | 'erase'
+      let rows = DEFAULT_ROWS;
+      let cols = DEFAULT_COLS;
+      let tiles = []; // 0-empty, 1-block, 2-spike
+      let isMouseDown = false;
+
+      function idx(c, r) { return r * cols + c; }
+      function inBounds(c, r) { return c >= 0 && c < cols && r >= 0 && r < rows; }
+
+      function newGrid() {
+        rows = DEFAULT_ROWS;
+        cols = DEFAULT_COLS;
+        tiles = new Array(rows * cols).fill(0);
+        // Базовый пол (последняя строка — блоки)
+        for (let c = 0; c < cols; c++) tiles[idx(c, rows - 1)] = 1;
+        resizeCanvas();
+        draw();
+      }
+
+      function extendRight(add = 40) {
+        const oldCols = cols;
+        const newCols = cols + add;
+        const newTiles = new Array(rows * newCols).fill(0);
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < oldCols; c++) {
+            newTiles[r * newCols + c] = tiles[r * oldCols + c];
+          }
+        }
+        cols = newCols;
+        tiles = newTiles;
+        // Продлить пол
+        for (let c = 0; c < cols; c++) tiles[idx(c, rows - 1)] = 1;
+        resizeCanvas();
+        draw();
+      }
+
+      function resizeCanvas() {
+        const h = Math.max(300, rows * TILE);
+        const w = cols * TILE;
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      function drawGrid(visibleStartC, visibleEndC) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        // Вертикальные линии
+        for (let c = visibleStartC; c <= visibleEndC; c++) {
+          const x = c * TILE + 0.5;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+        }
+        // Горизонтальные линии
+        for (let r = 0; r <= rows; r++) {
+          const y = r * TILE + 0.5;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+        }
+      }
+
+      function drawTiles(visibleStartC, visibleEndC) {
+        for (let c = visibleStartC; c <= visibleEndC; c++) {
+          for (let r = 0; r < rows; r++) {
+            const t = tiles[idx(c, r)];
+            if (t === 0) continue;
+            const x = c * TILE, y = r * TILE;
+            if (t === 1) {
+              // Block
+              ctx.fillStyle = '#2dd4bf';
+              ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+            } else if (t === 2) {
+              // Spike (треугольник вершиной вверх)
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.moveTo(x + TILE * 0.5, y + 4);
+              ctx.lineTo(x + TILE - 4, y + TILE - 4);
+              ctx.lineTo(x + 4, y + TILE - 4);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const startC = Math.floor(wrap.scrollLeft / TILE) - 2;
+        const endC = Math.floor((wrap.scrollLeft + wrap.clientWidth) / TILE) + 2;
+        const visibleStartC = Math.max(0, startC);
+        const visibleEndC = Math.min(cols - 1, endC);
+        drawTiles(visibleStartC, visibleEndC);
+        drawGrid(visibleStartC, visibleEndC);
+      }
+
+      function setTileAtClient(xClient, yClient) {
+        const rect = canvas.getBoundingClientRect();
+        const x = xClient - rect.left + wrap.scrollLeft;
+        const y = yClient - rect.top + wrap.scrollTop;
+        const c = Math.floor(x / TILE);
+        const r = Math.floor(y / TILE);
+        if (!inBounds(c, r)) return;
+        if (tool === 'block') tiles[idx(c, r)] = 1;
+        if (tool === 'spike') tiles[idx(c, r)] = 2;
+        if (tool === 'erase') tiles[idx(c, r)] = 0;
+        // держим пол
+        if (r === rows - 1) tiles[idx(c, r)] = 1;
+        draw();
+      }
+
+      canvas.addEventListener('mousedown', (e) => { isMouseDown = true; setTileAtClient(e.clientX, e.clientY); });
+      canvas.addEventListener('mousemove', (e) => { if (isMouseDown) setTileAtClient(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', () => { isMouseDown = false; });
+
+      // touch
+      canvas.addEventListener('touchstart', (e) => { e.preventDefault(); [...e.changedTouches].forEach(t => setTileAtClient(t.clientX, t.clientY)); }, {passive:false});
+      canvas.addEventListener('touchmove', (e) => { e.preventDefault(); [...e.changedTouches].forEach(t => setTileAtClient(t.clientX, t.clientY)); }, {passive:false});
+
+      // Tool buttons
+      const toolGroup = document.getElementById('toolGroup');
+      toolGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-tool]');
+        if (!btn) return;
+        tool = btn.dataset.tool;
+        [...toolGroup.querySelectorAll('button')].forEach(b => b.classList.toggle('active', b === btn));
+      });
+
+      document.getElementById('btnExtend').onclick = () => extendRight(40);
+
+      // Save
+      document.getElementById('btnSave').onclick = () => {
+        const name = prompt('Название уровня:');
+        if (!name) return;
+        const level = {
+          id: 'lvl_' + Date.now(),
+          name: name.trim(),
+          rows,
+          cols,
+          tiles
+        };
+        addLevel(level);
+        showView('main');
+      };
+
+      // Redraw on scroll
+      document.getElementById('editorCanvasWrap').addEventListener('scroll', () => draw());
+
+      // Public API
+      return { draw, newGrid, getData: () => ({ rows, cols, tiles: [...tiles] }) };
+    })();
+
+    // -------------------------
+    // Игра
+    // -------------------------
+    const playCanvas = document.getElementById('playCanvas');
+    const pctx = playCanvas.getContext('2d');
+
+    let currentLevel = null;
+    let rafId = null;
+
+    const PLAYER = {
+      w: 28, h: 28,
+      x: 80, y: 0,
+      vx: 5.2, vy: 0,
+      grounded: false,
+      jumpVel: -15.2
+    };
+    const GRAV = 0.9;
+    const TILE = 40;
+
+    function loadLevelAndPlay(id) {
+      const lvl = loadLevels().find(l => l.id === id);
+      if (!lvl) return;
+      currentLevel = JSON.parse(JSON.stringify(lvl));
+      resetPlayer();
+      showView('play');
+    }
+
+    function resetPlayer() {
+      PLAYER.x = 80;
+      PLAYER.y = 40; // чуть выше пола
+      PLAYER.vy = 0;
+      PLAYER.grounded = false;
+      camera.x = 0;
+      deathFlash = 0;
+    }
+
+    const camera = { x: 0 };
+    let keys = new Set();
+    function wantJump() {
+      return keys.has(' ') || keys.has('ArrowUp') || keys.has('KeyW') || pointerDown;
+    }
+    window.addEventListener('keydown', (e) => {
+      if ([' ', 'ArrowUp', 'KeyW'].includes(e.code)) e.preventDefault();
+      keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => { keys.delete(e.code); });
+
+    let pointerDown = false;
+    playCanvas.addEventListener('pointerdown', () => { pointerDown = true; });
+    window.addEventListener('pointerup', () => { pointerDown = false; });
+
+    function levelTileAt(c, r) {
+      if (!currentLevel) return 0;
+      if (c < 0 || r < 0 || c >= currentLevel.cols || r >= currentLevel.rows) {
+        // вне уровня — пусто
+        return 0;
+      }
+      return currentLevel.tiles[r * currentLevel.cols + c] || 0;
+    }
+
+    function forEachOverlappingTiles(x, y, w, h, fn) {
+      const c0 = Math.floor(x / TILE), c1 = Math.floor((x + w) / TILE);
+      const r0 = Math.floor(y / TILE), r1 = Math.floor((y + h) / TILE);
+      for (let c = c0; c <= c1; c++) {
+        for (let r = r0; r <= r1; r++) {
+          const t = levelTileAt(c, r);
+          if (t) fn(c, r, t);
+        }
+      }
+    }
+
+    function pointInTriangle(px, py, ax, ay, bx, by, cx, cy) {
+      // Барицентрический тест
+      const v0x = cx - ax, v0y = cy - ay;
+      const v1x = bx - ax, v1y = by - ay;
+      const v2x = px - ax, v2y = py - ay;
+      const dot00 = v0x*v0x + v0y*v0y;
+      const dot01 = v0x*v1x + v0y*v1y;
+      const dot02 = v0x*v2x + v0y*v2y;
+      const dot11 = v1x*v1x + v1y*v1y;
+      const dot12 = v1x*v2x + v1y*v2y;
+      const invDen = 1 / (dot00 * dot11 - dot01 * dot01);
+      const u = (dot11 * dot02 - dot01 * dot12) * invDen;
+      const v = (dot00 * dot12 - dot01 * dot02) * invDen;
+      return (u >= 0) && (v >= 0) && (u + v <= 1);
+    }
+
+    function willHitSideBlock(player) {
+      // Точки на правом боку игрока
+      const px = player.x + player.w + 1;
+      const samples = [
+        player.y + player.h * 0.2,
+        player.y + player.h * 0.5,
+        player.y + player.h * 0.8
+      ];
+      for (const sy of samples) {
+        const c = Math.floor(px / TILE);
+        const r = Math.floor(sy / TILE);
+        if (levelTileAt(c, r) === 1) return true;
+      }
+      return false;
+    }
+
+    function touchingSpike(player) {
+      // Проверяем углы игрока на попадание в треугольник
+      let hit = false;
+      const points = [
+        [player.x, player.y],
+        [player.x + player.w, player.y],
+        [player.x, player.y + player.h],
+        [player.x + player.w, player.y + player.h]
+      ];
+      forEachOverlappingTiles(player.x, player.y, player.w, player.h, (c, r, t) => {
+        if (t !== 2) return;
+        const x = c * TILE, y = r * TILE;
+        const ax = x + TILE * 0.5, ay = y + 4;
+        const bx = x + TILE - 4, by = y + TILE - 4;
+        const cx = x + 4, cy = y + TILE - 4;
+        for (const [px, py] of points) {
+          if (pointInTriangle(px, py, ax, ay, bx, by, cx, cy)) { hit = true; return; }
+        }
+      });
+      return hit;
+    }
+
+    let deathFlash = 0;
+
+    function update() {
+      if (!currentLevel) return;
+
+      // Прыжок
+      if (wantJump() && PLAYER.grounded) {
+        PLAYER.vy = PLAYER.jumpVel;
+        PLAYER.grounded = false;
+      }
+
+      // Горизонтальное движение (вправо постоянно)
+      PLAYER.x += PLAYER.vx;
+
+      // Боковой удар о блок = смерть
+      if (willHitSideBlock(PLAYER)) {
+        dieAndRestart();
+        return;
+      }
+
+      // Вертикальное движение
+      PLAYER.vy += GRAV;
+      PLAYER.y += PLAYER.vy;
+
+      // Столкновения по вертикали с блоками: приземление на верх блока
+      let landed = false;
+      forEachOverlappingTiles(PLAYER.x, PLAYER.y, PLAYER.w, PLAYER.h, (c, r, t) => {
+        if (t !== 1) return;
+        const top = r * TILE;
+        const bottom = top + TILE;
+        const left = c * TILE;
+        const right = left + TILE;
+        const prevBottom = PLAYER.y - PLAYER.vy + PLAYER.h;
+        // Если падали и теперь пересеклись с верхом блока — приземляемся
+        if (PLAYER.vy >= 0 && (prevBottom <= top) && (PLAYER.y + PLAYER.h >= top) && (PLAYER.x + PLAYER.w > left + 2) && (PLAYER.x < right - 2)) {
+          PLAYER.y = top - PLAYER.h;
+          PLAYER.vy = 0;
+          landed = true;
+        }
+      });
+      PLAYER.grounded = landed;
+
+      // Шипы = смерть
+      if (touchingSpike(PLAYER)) {
+        dieAndRestart();
+        return;
+      }
+
+      // Камера
+      camera.x = Math.max(0, PLAYER.x - 150);
+    }
+
+    function dieAndRestart() {
+      deathFlash = 8;
+      resetPlayer();
+    }
+
+    function drawGame() {
+      // фон
+      pctx.fillStyle = '#0b0f1b';
+      pctx.fillRect(0, 0, playCanvas.width, playCanvas.height);
+
+      if (!currentLevel) return;
+
+      const offsetX = Math.floor(camera.x);
+
+      // Рисуем тайлы (видимую область)
+      const startC = Math.floor(offsetX / TILE) - 2;
+      const endC = Math.floor((offsetX + playCanvas.width) / TILE) + 2;
+      for (let c = Math.max(0, startC); c <= Math.min(currentLevel.cols - 1, endC); c++) {
+        for (let r = 0; r < currentLevel.rows; r++) {
+          const t = levelTileAt(c, r);
+          if (t === 0) continue;
+          const x = c * TILE - offsetX;
+          const y = r * TILE;
+          if (t === 1) {
+            pctx.fillStyle = '#22c1ac';
+            pctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          } else if (t === 2) {
+            pctx.fillStyle = '#ef4444';
+            pctx.beginPath();
+            pctx.moveTo(x + TILE * 0.5, y + 4);
+            pctx.lineTo(x + TILE - 4, y + TILE - 4);
+            pctx.lineTo(x + 4, y + TILE - 4);
+            pctx.closePath();
+            pctx.fill();
+          }
+        }
+      }
+
+      // Игрок
+      const px = Math.floor(PLAYER.x - offsetX);
+      const py = Math.floor(PLAYER.y);
+      pctx.fillStyle = '#eab308';
+      pctx.fillRect(px, py, PLAYER.w, PLAYER.h);
+
+      // flash при смерти
+      if (deathFlash > 0) {
+        pctx.fillStyle = 'rgba(239,68,68,0.25)';
+        pctx.fillRect(0, 0, playCanvas.width, playCanvas.height);
+        deathFlash--;
+      }
+    }
+
+    function loop() {
+      update();
+      drawGame();
+      rafId = requestAnimationFrame(loop);
+    }
+    function startGameLoop() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    }
+    function stopGameLoop() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+
+    // -------------------------
+    // PWA установка
+    // -------------------------
+    let deferredPrompt = null;
+    const installBtn = document.getElementById('installBtn');
+    installBtn.style.display = 'none';
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = '';
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.style.display = 'none';
+    });
+
+    // Service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+  </script>
+</body>
+</html>
